@@ -306,11 +306,31 @@ inline e_grtype masked_grtype(int isforward) {
 	return config.f.grtype;
 }
 
+static inline int col_hidden(int i) {
+	if (!has_tda&&(i==SORT_BY_IO||i==SORT_BY_SWAPIN))
+		return 1;
+	if (!config.f.batch_mode&&config.opts[&config.f.hidepid-config.opts+i])
+		return 1;
+	return 0;
+}
+
 inline int masked_sort_by(int isforward) {
-	if (!has_tda)
-		if (config.f.sort_by==SORT_BY_IO||config.f.sort_by==SORT_BY_SWAPIN)
-			return isforward?SORT_BY_GRAPH:SORT_BY_VFS_WRITE;
-	return config.f.sort_by;
+	int i=config.f.sort_by;
+	int n;
+
+	// iterate over the columns starting from the current one
+	for (n=0;n<SORT_BY_MAX;n++) {
+		if (!col_hidden(i))
+			return i; // return the first visible column
+		if (isforward) {
+			if (++i==SORT_BY_MAX)
+				i=SORT_BY_TID;
+		} else {
+			if (--i==-1)
+				i=SORT_BY_MAX-1;
+		}
+	}
+	return config.f.sort_by; // only reached if all columns are hidden
 }
 
 // always start showing from processes, threads are kept on the main list for easier search
@@ -2307,6 +2327,10 @@ static inline int curses_key(int ch) {
 						ionice_col=(ionice_col+3-1)%3;
 			}
 			if (!in_ionice&&!in_filter) {
+				// if sort_by is hidden, update it to the currently sorted by column in the UI
+				if (col_hidden(config.f.sort_by))
+					config.f.sort_by=masked_sort_by(0);
+
 				if (--config.f.sort_by==-1)
 					config.f.sort_by=SORT_BY_MAX-1;
 				config.f.sort_by=masked_sort_by(0);
